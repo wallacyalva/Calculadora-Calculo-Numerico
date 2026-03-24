@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cálculo Numérico - UNIVALI</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/mathjs@12.4.0/lib/browser/math.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { background-color: #f4f7f6; }
+        .card { border: none; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        .table thead { background-color: #008b8b; color: white; vertical-align: middle; }
+        .btn-calc { background-color: #007bff; border: none; font-weight: bold; transition: 0.3s; }
+        .btn-calc:hover { background-color: #0056b3; transform: translateY(-2px); }
+        .form-label { transition: all 0.3s; }
+    </style>
+</head>
+<body>
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-11">
+            <div class="card p-4 mb-4">
+                <h3 class="text-center mb-4 text-dark" id="mainTitle">Resolução de Equações Não Lineares</h3>
+                
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">Equação f(x):</label>
+                        <input type="text" id="equation" class="form-control" value="x^2 - 2">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold">Erro (%) ou Valor:</label>
+                        <input type="text" id="error" class="form-control" value="0.1%">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold" id="labelX0">Intervalo [a, b]:</label>
+                        <input type="text" id="x0" class="form-control" value="1, 2">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">Método:</label>
+                        <select id="method" class="form-select" onchange="updateInterface()">
+                            <option value="bisection">Bisseção</option>
+                            <option value="newton">Newton-Raphson</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">Escala Gráfico (Zoom):</label>
+                        <input type="number" id="zoom" class="form-control" value="2">
+                    </div>
+                    <div class="col-12">
+                        <button onclick="calculate()" class="btn btn-calc btn-primary w-100 py-2 mt-2">CALCULAR E GERAR TABELA</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="resultArea" style="display:none;">
+                <div class="alert alert-secondary shadow-sm" id="derivativeInfo"></div>
+                
+                <div class="card mb-4 overflow-hidden">
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover mb-0 text-center">
+                            <thead id="tableHead"></thead>
+                            <tbody id="tableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card p-3">
+                    <div style="height: 400px;">
+                        <canvas id="myChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let myChart = null;
+
+// Função para mudar os textos da interface quando o select muda
+function updateInterface() {
+    const method = document.getElementById('method').value;
+    const labelX0 = document.getElementById('labelX0');
+    const inputX0 = document.getElementById('x0');
+    const mainTitle = document.getElementById('mainTitle');
+
+    if (method === 'newton') {
+        labelX0.innerText = "Estimativa Inicial (x0):";
+        inputX0.placeholder = "Ex: 1";
+        inputX0.value = "1";
+        mainTitle.innerText = "Resolução - Método de Newton-Raphson";
+    } else {
+        labelX0.innerText = "Intervalo [a, b]:";
+        inputX0.placeholder = "Ex: 0, 1";
+        inputX0.value = "1, 2";
+        mainTitle.innerText = "Resolução - Método da Bisseção";
+    }
+}
+
+function calculate() {
+    const eq = document.getElementById('equation').value;
+    const errIn = document.getElementById('error').value;
+    const x0Input = document.getElementById('x0').value.replace(/[\[\]\s]/g, '');
+    const method = document.getElementById('method').value;
+    const zoom = parseFloat(document.getElementById('zoom').value);
+
+    const tol = errIn.includes('%') ? parseFloat(errIn) / 100 : parseFloat(errIn);
+    const node = math.parse(eq);
+    const f = (x) => node.compile().evaluate({x: math.bignumber(x)});
+    const dfNode = math.derivative(eq, 'x');
+
+    document.getElementById('resultArea').style.display = 'block';
+    const derivativeInfo = document.getElementById('derivativeInfo');
+    const tableCard = document.getElementById('tableHead').closest('.card');
+
+    let tableData = [];
+    let realizouCalculo = false;
+
+    if (x0Input !== '') {
+        const p = x0Input.split(',').map(Number);
+
+        if (method === 'bisection') {
+            if (p.length >= 2) {
+                runBisection(f, p[0], p[1], tol, tableData);
+                renderTable(['i', 'a', 'b', 'xm', 'f(xm)', 'Erro (%)', 'Status'], tableData);
+                realizouCalculo = true;
+            }
+        } else {
+            const chuteInicial = p[0];
+            if (!isNaN(chuteInicial)) {
+                runNewton(f, (x) => dfNode.evaluate({x: math.bignumber(x)}), chuteInicial, tol, tableData);
+                renderTable(['i', 'xi', 'f(xi)', "f'(xi)", 'xi+1', 'Erro (%)', 'Status'], tableData);
+                realizouCalculo = true;
+            }
+        }
+    }
+
+    if (realizouCalculo) {
+        tableCard.style.display = 'block';
+        derivativeInfo.style.display = 'block';
+        derivativeInfo.innerHTML = `<strong>Derivada:</strong> f'(x) = ${dfNode.toString()}`;
+    } else {
+        tableCard.style.display = 'none';
+        derivativeInfo.style.display = 'none';
+    }
+
+    drawGraph(eq, zoom);
+}
+
+function runBisection(f, a_init, b_init, tol, data) {
+    let a = math.bignumber(a_init);
+    let b = math.bignumber(b_init);
+    let xmOld = null;
+
+    for (let i = 0; i < 30; i++) {
+        let fa = f(a);
+        let xm = math.divide(math.add(a, b), 2);
+        let fxm = f(xm);
+        let erroRelativo = 0;
+        
+        if (xmOld !== null) {
+            erroRelativo = math.abs(math.divide(math.subtract(xm, xmOld), xm));
+        }
+
+        data.push([
+            i, a.toFixed(6), b.toFixed(6), xm.toFixed(6), fxm.toFixed(6), 
+            (xmOld === null ? "-" : (math.multiply(erroRelativo, 100)).toFixed(4) + "%"),
+            (erroRelativo <= tol && i > 0) ? "FIM" : "CALC"
+        ]);
+
+        if (erroRelativo <= tol && i > 0) break;
+
+        if (math.sign(fa).s === math.sign(fxm).s) {
+            a = xm;
+        } else {
+            b = xm;
+        }
+        xmOld = xm;
+    }
+}
+
+function runNewton(f, df, x0, tol, data) {
+    let xi = math.bignumber(x0);
+    let i = 0;
+    let erroRelativo = 100;
+    let maxIter = 30;
+
+    while (i < maxIter) {
+        let fxi = f(xi);
+        let dfxi = df(xi);
+        
+        // Fórmula: xi+1 = xi - (f(xi)/f'(xi))
+        let xiNext = math.subtract(xi, math.divide(fxi, dfxi));
+        
+        if (i > 0) {
+            erroRelativo = math.abs(math.divide(math.subtract(xi, data[i-1][1]), xi));
+        } else {
+            erroRelativo = 1;
+        }
+
+        const erroString = i === 0 ? "-" : (math.multiply(erroRelativo, 100)).toFixed(4) + "%";
+        const status = (erroRelativo <= tol && i > 0) ? "FIM" : "CALC";
+
+        data.push([
+            i, 
+            xi.toFixed(6), 
+            fxi.toFixed(6), 
+            dfxi.toFixed(6), 
+            xiNext.toFixed(6), 
+            erroString, 
+            status
+        ]);
+
+        if (erroRelativo <= tol && i > 0) break;
+
+        xi = xiNext;
+        i++;
+    }
+}
+
+function renderTable(h, r) {
+    document.getElementById('tableHead').innerHTML = `<tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>`;
+    document.getElementById('tableBody').innerHTML = r.map(row=>`<tr>${row.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+}
+
+function drawGraph(eq, z) {
+    const ctx = document.getElementById('myChart').getContext('2d');
+    if (myChart) myChart.destroy();
+    const labels = [], values = [], expr = math.compile(eq);
+    for (let x = -z; x <= z; x += 0.1) {
+        labels.push(x.toFixed(1));
+        try { values.push(expr.evaluate({x: x})); } catch(e) { values.push(null); }
+    }
+    myChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [
+                { label: 'f(x)', data: values, borderColor: '#0d6efd', pointRadius: 0, fill: false, tension: 0.3 },
+                { label: 'Eixo X', data: labels.map(() => 0), borderColor: '#000', borderWidth: 1, pointRadius: 0 }
+            ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: -10, max: 10 } } }
+    });
+}
+
+updateInterface();
+</script>
+</body>
+</html>
